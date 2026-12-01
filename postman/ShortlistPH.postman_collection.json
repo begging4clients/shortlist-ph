@@ -1,0 +1,154 @@
+{
+  "info": {
+    "name": "Shortlist PH",
+    "description": "Folder 1: the third-party University API (GET only). Folder 2: our localhost REST API (full CRUD). Run folder 2 top to bottom.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost/shortlist-ph" },
+    { "key": "uniBase", "value": "http://universities.hipolabs.com" },
+    { "key": "schoolId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1 - University API (third-party)",
+      "item": [
+        {
+          "name": "Search Philippines",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "const data = pm.response.json();",
+            "pm.test('Is an array', () => pm.expect(data).to.be.an('array'));",
+            "pm.test('All in the Philippines', () => data.forEach(u => pm.expect(u.country).to.eql('Philippines')));",
+            "pm.test('domains and web_pages are arrays', () => { pm.expect(data[0].domains).to.be.an('array'); pm.expect(data[0].web_pages).to.be.an('array'); });"
+          ] } }],
+          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{uniBase}}/search?name=university&country=Philippines&limit=5&offset=0" }
+        },
+        {
+          "name": "Search one school (Xavier)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{uniBase}}/search?name=xavier&country=Philippines" }
+        },
+        {
+          "name": "Without country (shows other countries)",
+          "request": { "method": "GET", "header": [], "url": "{{uniBase}}/search?name=xavier" }
+        },
+        {
+          "name": "No results",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Empty array', () => pm.expect(pm.response.json()).to.eql([]));"] } }],
+          "request": { "method": "GET", "header": [], "url": "{{uniBase}}/search?name=xyzxyz&country=Philippines" }
+        }
+      ]
+    },
+    {
+      "name": "2 - Shortlist PH API (localhost CRUD)",
+      "item": [
+        {
+          "name": "GET search (our proxy)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Mapped fields', () => pm.expect(pm.response.json().results[0]).to.have.property('display_domain'));"
+          ] } }],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/search.php?q=xavier" }
+        },
+        {
+          "name": "GET search too short (400)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 400', () => pm.response.to.have.status(400));"] } }],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/search.php?q=x" }
+        },
+        {
+          "name": "POST add school (201)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Created 201', () => pm.response.to.have.status(201));",
+            "const school = pm.response.json().school;",
+            "pm.collectionVariables.set('schoolId', school.id);",
+            "pm.test('Saved with an id', () => pm.expect(school.id).to.be.a('number'));"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Xavier University\",\n  \"domain\": \"xu.edu.ph\",\n  \"status\": \"Interested\",\n  \"course\": \"BS Information Technology\",\n  \"deadline\": \"2027-01-31\",\n  \"priority\": 5,\n  \"notes\": \"Ask about scholarships.\"\n}" },
+            "url": "{{baseUrl}}/api/schools.php" }
+        },
+        {
+          "name": "POST duplicate (409)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Conflict 409', () => pm.response.to.have.status(409));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Xavier University\", \"domain\": \"xu.edu.ph\" }" },
+            "url": "{{baseUrl}}/api/schools.php" }
+        },
+        {
+          "name": "POST invalid fields (400)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Bad request 400', () => pm.response.to.have.status(400));",
+            "pm.test('Per-field errors', () => pm.expect(pm.response.json().fields).to.have.property('priority'));"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Xavier University\", \"status\": \"Maybe\", \"priority\": 7, \"deadline\": \"2027-02-30\" }" },
+            "url": "{{baseUrl}}/api/schools.php" }
+        },
+        {
+          "name": "POST school not in API (404)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Not found 404', () => pm.response.to.have.status(404));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Fake School of Nowhere\" }" },
+            "url": "{{baseUrl}}/api/schools.php" }
+        },
+        {
+          "name": "GET list",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/schools.php" }
+        },
+        {
+          "name": "GET list by status",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/schools.php?status=Interested" }
+        },
+        {
+          "name": "GET one",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/schools.php?id={{schoolId}}" }
+        },
+        {
+          "name": "PUT replace personal fields",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"Applied\",\n  \"course\": \"BS Computer Science\",\n  \"deadline\": \"2026-12-15\",\n  \"priority\": 4,\n  \"notes\": \"Application sent.\"\n}" },
+            "url": "{{baseUrl}}/api/schools.php?id={{schoolId}}" }
+        },
+        {
+          "name": "PATCH status only",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Now Accepted', () => pm.expect(pm.response.json().school.status).to.eql('Accepted'));"
+          ] } }],
+          "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"Accepted\" }" },
+            "url": "{{baseUrl}}/api/schools.php?id={{schoolId}}" }
+        },
+        {
+          "name": "PATCH read-only field (400)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 400', () => pm.response.to.have.status(400));"] } }],
+          "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"name\": \"Hacked University\" }" },
+            "url": "{{baseUrl}}/api/schools.php?id={{schoolId}}" }
+        },
+        {
+          "name": "POST refresh from API",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "POST", "header": [], "url": "{{baseUrl}}/api/refresh.php?id={{schoolId}}" }
+        },
+        {
+          "name": "DELETE school",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "DELETE", "header": [], "url": "{{baseUrl}}/api/schools.php?id={{schoolId}}" }
+        },
+        {
+          "name": "DELETE again (404)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Not found 404', () => pm.response.to.have.status(404));"] } }],
+          "request": { "method": "DELETE", "header": [], "url": "{{baseUrl}}/api/schools.php?id={{schoolId}}" }
+        }
+      ]
+    }
+  ]
+}
